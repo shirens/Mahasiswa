@@ -1,26 +1,25 @@
 package com.j2511500076.mahasiswa
 
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.j2511500076.mahasiswa.databinding.ActivityMainBinding
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.j2511500076.mahasiswa.adapter.MahasiswaAdapter
 import com.j2511500076.mahasiswa.api.ApiConfig
+import com.j2511500076.mahasiswa.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
-import java.net.ConnectException
-import java.net.UnknownHostException
-import java.net.UnknownServiceException
-import com.google.gson.JsonSyntaxException
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var adapter: MahasiswaAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,123 +27,154 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Cek koneksi jika tombol diklik
-        binding.btnTestConnection.setOnClickListener {
-            cekKoneksiApi()
+        setupRecyclerView()
+        setupActions()
+        loadData()
+    }
+
+    private fun setupRecyclerView() {
+        adapter = MahasiswaAdapter { mahasiswa ->
+            showDetail(mahasiswa.id)
+        }
+
+        binding.rvMahasiswa.layoutManager =
+            LinearLayoutManager(this)
+
+        binding.rvMahasiswa.adapter = adapter
+    }
+
+    private fun setupActions() {
+
+        binding.btnTambah.setOnClickListener {
+            Toast.makeText(
+                this,
+                "Form tambah dibahas di P11",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.btnCari.setOnClickListener {
+            val keyword = binding.etSearch.text.toString().trim()
+            loadData(keyword.ifEmpty { null })
+        }
+
+        binding.btnReset.setOnClickListener {
+            binding.etSearch.text?.clear()
+            loadData()
         }
     }
 
-    private fun cekKoneksiApi() {
+    private fun loadData(keyword: String? = null) {
 
-        // Tampilkan loading dan status awal
         binding.progressBar.visibility = View.VISIBLE
-        binding.btnTestConnection.isEnabled = false
+        binding.tvEmpty.visibility = View.GONE
 
-        updateStatus(
-            "Status: Menghubungkan ke server...",
-            Color.DKGRAY
-        )
-
-        // Jalankan request menggunakan Coroutine
         lifecycleScope.launch {
             try {
-
-                // Request Retrofit dijalankan di thread IO
                 val response = withContext(Dispatchers.IO) {
-                    ApiConfig.getApiService().getDaftarMahasiswa()
+                    if (keyword.isNullOrEmpty()) {
+                        ApiConfig.getApiService().getDaftarMahasiswa()
+                    } else {
+                        ApiConfig.getApiService().searchMahasiswa(keyword)
+                    }
                 }
 
-                // Penanganan HTTP Response
                 if (response.isSuccessful) {
+                    val list = response.body()?.data.orEmpty()
 
-                    val body = response.body()
-                    val jumlahData = body?.data?.size ?: 0
+                    adapter.updateData(list)
 
-                    updateStatus(
-                        "Status: Terhubung (HTTP ${response.code()})\n" +
-                                "Pesan: ${body?.message ?: "OK"} " +
-                                "($jumlahData data ditemukan)",
-                        Color.parseColor("#2E7D32")
-                    )
+                    binding.tvHeader.text = "Data Mahasiswa (${list.size})"
+
+                    if (list.isEmpty()) {
+                        binding.tvEmpty.visibility = View.VISIBLE
+                        binding.tvEmpty.text =
+                            if (keyword.isNullOrEmpty()) {
+                                "Belum ada data"
+                            } else {
+                                "Tidak ditemukan untuk \"$keyword\""
+                            }
+                    } else {
+                        binding.tvEmpty.visibility = View.GONE
+                    }
 
                 } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Gagal memuat (HTTP ${response.code()})",
+                        Toast.LENGTH_SHORT
+                    ).show()
 
-                    updateStatus(
-                        "Status: Gagal merespons " +
-                                "(HTTP ${response.code()} - ${response.message()})",
-                        Color.parseColor("#C62828")
-                    )
+                    binding.tvEmpty.visibility = View.VISIBLE
+                    binding.tvEmpty.text =
+                        "Gagal memuat (HTTP ${response.code()})"
                 }
 
-
             } catch (e: SocketTimeoutException) {
-
-                updateStatus(
-                    "Status: Timeout! Server terlalu lama merespons. Periksa koneksi dan port server.",
-                    Color.parseColor("#C62828")
-                )
-
-            } catch (e: ConnectException) {
-
-                updateStatus(
-                    "Status: Koneksi ditolak! Periksa IP, port, dan pastikan Apache Laragon aktif.",
-                    Color.parseColor("#C62828")
-                )
-
-            } catch (e: UnknownHostException) {
-
-                updateStatus(
-                    "Status: Alamat server tidak ditemukan. Periksa BASE_URL dan IP server.",
-                    Color.parseColor("#C62828")
-                )
-
-            } catch (e: UnknownServiceException) {
-
-                updateStatus(
-                    "Status: HTTP tidak diizinkan. Periksa usesCleartextTraffic di Manifest.",
-                    Color.parseColor("#C62828")
-                )
-
-            } catch (e: JsonSyntaxException) {
-
-                updateStatus(
-                    "Status: Format JSON tidak sesuai dengan model data Kotlin.",
-                    Color.parseColor("#C62828")
-                )
-
-            } catch (e: HttpException) {
-
-                updateStatus(
-                    "Status: Kesalahan HTTP (${e.code()}). Periksa endpoint API.",
-                    Color.parseColor("#C62828")
-                )
+                binding.tvEmpty.visibility = View.VISIBLE
+                binding.tvEmpty.text =
+                    "Timeout — periksa IP & port server."
 
             } catch (e: IOException) {
-
-                updateStatus(
-                    "Status: Gangguan jaringan. Periksa koneksi internet dan server.",
-                    Color.parseColor("#C62828")
-                )
+                binding.tvEmpty.visibility = View.VISIBLE
+                binding.tvEmpty.text =
+                    "Gagal terhubung (${e.localizedMessage})"
 
             } catch (e: Exception) {
-
-                updateStatus(
-                    "Status: Kesalahan aplikasi (${e.localizedMessage ?: "Tidak diketahui"}).",
-                    Color.parseColor("#C62828")
-                )
+                binding.tvEmpty.visibility = View.VISIBLE
+                binding.tvEmpty.text =
+                    "Terjadi kesalahan (${e.localizedMessage})"
 
             } finally {
-
                 binding.progressBar.visibility = View.GONE
-                binding.btnTestConnection.isEnabled = true
             }
-
         }
     }
 
-    // Fungsi pembaruan status koneksi
-    private fun updateStatus(pesan: String, warna: Int) {
-        binding.tvConnectionStatus.text = pesan
-        binding.tvConnectionStatus.setTextColor(warna)
+    private fun showDetail(id: String) {
+
+        lifecycleScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    ApiConfig.getApiService().getDetailMahasiswa(id)
+                }
+
+                if (response.isSuccessful) {
+                    val m = response.body()?.data
+
+                    if (m != null) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(m.nama)
+                            .setMessage(
+                                "ID: ${m.id}\n" +
+                                        "NIM: ${m.nim}\n" +
+                                        "Jurusan: ${m.jurusan}"
+                            )
+                            .setPositiveButton("Tutup", null)
+                            .show()
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Data tidak ditemukan",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Detail gagal (HTTP ${response.code()})",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Gagal memuat detail (${e.localizedMessage})",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 }

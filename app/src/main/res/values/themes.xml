@@ -2,7 +2,7 @@
 <resources>
 
     <style name="Theme.Mahasiswa"
-        parent="Theme.AppCompat.Light.NoActionBar">
+        parent="Theme.MaterialComponents.DayNight.NoActionBar">
 
     </style>
 </resources>
