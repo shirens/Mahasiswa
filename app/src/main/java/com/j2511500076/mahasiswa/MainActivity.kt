@@ -1,8 +1,12 @@
+
 package com.j2511500076.mahasiswa
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -20,6 +24,14 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: MahasiswaAdapter
+
+    private val tambahLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            loadData()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,19 +57,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupActions() {
 
+        // Tombol Tambah
         binding.btnTambah.setOnClickListener {
-            Toast.makeText(
+            val intent = Intent(
                 this,
-                "Form tambah dibahas di P11",
-                Toast.LENGTH_SHORT
-            ).show()
+                TambahMahasiswaActivity::class.java
+            )
+            tambahLauncher.launch(intent)
         }
 
+        // Tombol Cari
         binding.btnCari.setOnClickListener {
             val keyword = binding.etSearch.text.toString().trim()
             loadData(keyword.ifEmpty { null })
         }
 
+        // Tombol Reset
         binding.btnReset.setOnClickListener {
             binding.etSearch.text?.clear()
             loadData()
@@ -71,6 +86,7 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
+
                 val response = withContext(Dispatchers.IO) {
                     if (keyword.isNullOrEmpty()) {
                         ApiConfig.getApiService().getDaftarMahasiswa()
@@ -80,25 +96,30 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (response.isSuccessful) {
+
                     val list = response.body()?.data.orEmpty()
 
                     adapter.updateData(list)
 
-                    binding.tvHeader.text = "Data Mahasiswa (${list.size})"
+                    binding.tvHeader.text =
+                        "Data Mahasiswa (${list.size})"
 
                     if (list.isEmpty()) {
                         binding.tvEmpty.visibility = View.VISIBLE
+
                         binding.tvEmpty.text =
                             if (keyword.isNullOrEmpty()) {
                                 "Belum ada data"
                             } else {
                                 "Tidak ditemukan untuk \"$keyword\""
                             }
+
                     } else {
                         binding.tvEmpty.visibility = View.GONE
                     }
 
                 } else {
+
                     Toast.makeText(
                         this@MainActivity,
                         "Gagal memuat (HTTP ${response.code()})",
@@ -111,16 +132,19 @@ class MainActivity : AppCompatActivity() {
                 }
 
             } catch (e: SocketTimeoutException) {
+
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Timeout — periksa IP & port server."
 
             } catch (e: IOException) {
+
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Gagal terhubung (${e.localizedMessage})"
 
             } catch (e: Exception) {
+
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Terjadi kesalahan (${e.localizedMessage})"
@@ -135,14 +159,17 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
+
                 val response = withContext(Dispatchers.IO) {
                     ApiConfig.getApiService().getDetailMahasiswa(id)
                 }
 
                 if (response.isSuccessful) {
+
                     val m = response.body()?.data
 
                     if (m != null) {
+
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle(m.nama)
                             .setMessage(
@@ -152,7 +179,9 @@ class MainActivity : AppCompatActivity() {
                             )
                             .setPositiveButton("Tutup", null)
                             .show()
+
                     } else {
+
                         Toast.makeText(
                             this@MainActivity,
                             "Data tidak ditemukan",
@@ -161,6 +190,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                 } else {
+
                     Toast.makeText(
                         this@MainActivity,
                         "Detail gagal (HTTP ${response.code()})",
@@ -169,6 +199,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
             } catch (e: Exception) {
+
                 Toast.makeText(
                     this@MainActivity,
                     "Gagal memuat detail (${e.localizedMessage})",

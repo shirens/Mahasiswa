@@ -1,9 +1,14 @@
 package com.j2511500076.mahasiswa.api
 
 import com.j2511500076.mahasiswa.model.MahasiswaDetailResponse
+import com.j2511500076.mahasiswa.model.MahasiswaPostResponse
 import com.j2511500076.mahasiswa.model.MahasiswaResponse
+import com.j2511500076.mahasiswa.model.JurusanResponse
+
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.Query
 
 interface ApiInterface {
@@ -20,4 +25,13 @@ interface ApiInterface {
     suspend fun getDetailMahasiswa(
         @Query("id") id: String
     ): Response<MahasiswaDetailResponse>
+
+    @POST("mahasiswa.php")
+    suspend fun addMahasiswa(
+        @Body body: Map<String, String>
+    ): Response<MahasiswaPostResponse>
+
+    // Mengambil daftar jurusan
+    @GET("jurusan.php")
+    suspend fun getDaftarJurusan(): Response<JurusanResponse>
 }
