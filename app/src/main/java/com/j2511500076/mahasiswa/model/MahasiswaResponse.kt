@@ -1,4 +1,5 @@
 package com.j2511500076.mahasiswa.model
+
 import com.google.gson.annotations.SerializedName
 
 data class MahasiswaResponse(
@@ -22,10 +23,12 @@ data class Mahasiswa(
     @SerializedName("nama")
     val nama: String,
 
+    @SerializedName("jurusan_id")
+    val jurusanId: Int = 0,
+
     @SerializedName("jurusan")
     val jurusan: String
 )
-
 
 data class MahasiswaDetailResponse(
     @SerializedName("status")

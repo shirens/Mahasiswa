@@ -17,6 +17,8 @@ import com.j2511500076.mahasiswa.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import retrofit2.Response
 import java.io.IOException
 import java.net.SocketTimeoutException
 
@@ -26,6 +28,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: MahasiswaAdapter
 
     private val tambahLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            loadData()
+        }
+    }
+
+    private val editLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -45,19 +55,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupRecyclerView() {
-        adapter = MahasiswaAdapter { mahasiswa ->
-            showDetail(mahasiswa.id)
-        }
+        adapter = MahasiswaAdapter(
+            onItemClick = { mahasiswa ->
+                showDetail(mahasiswa.id)
+            },
+            onEdit = { mahasiswa ->
+                bukaEdit(mahasiswa)
+            },
+            onHapus = { mahasiswa ->
+                konfirmasiHapus(mahasiswa)
+            }
+        )
 
-        binding.rvMahasiswa.layoutManager =
-            LinearLayoutManager(this)
-
+        binding.rvMahasiswa.layoutManager = LinearLayoutManager(this)
         binding.rvMahasiswa.adapter = adapter
     }
 
     private fun setupActions() {
 
-        // Tombol Tambah
         binding.btnTambah.setOnClickListener {
             val intent = Intent(
                 this,
@@ -66,16 +81,100 @@ class MainActivity : AppCompatActivity() {
             tambahLauncher.launch(intent)
         }
 
-        // Tombol Cari
         binding.btnCari.setOnClickListener {
             val keyword = binding.etSearch.text.toString().trim()
             loadData(keyword.ifEmpty { null })
         }
 
-        // Tombol Reset
         binding.btnReset.setOnClickListener {
             binding.etSearch.text?.clear()
             loadData()
+        }
+    }
+
+    private fun bukaEdit(m: com.j2511500076.mahasiswa.model.Mahasiswa) {
+        val intent = Intent(
+            this,
+            EditMahasiswaActivity::class.java
+        ).apply {
+            putExtra(EditMahasiswaActivity.EXTRA_ID, m.id)
+            putExtra(EditMahasiswaActivity.EXTRA_NAMA, m.nama)
+            putExtra(EditMahasiswaActivity.EXTRA_NIM, m.nim)
+            putExtra(EditMahasiswaActivity.EXTRA_JURUSAN_ID, m.jurusanId)
+        }
+
+        editLauncher.launch(intent)
+    }
+
+    private fun konfirmasiHapus(
+        m: com.j2511500076.mahasiswa.model.Mahasiswa
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle("Hapus?")
+            .setMessage(
+                "Yakin hapus ${m.nama} (${m.nim})? Tindakan tidak bisa dibatalkan."
+            )
+            .setPositiveButton("Hapus") { _, _ ->
+                hapus(m.id)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun hapus(id: String) {
+        lifecycleScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    ApiConfig.getApiService().deleteMahasiswa(id)
+                }
+
+                if (response.isSuccessful &&
+                    response.body()?.status == true
+                ) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Dihapus",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    loadData()
+                } else {
+                    val code = response.code()
+
+                    val msg = response.body()?.message
+                        ?: parseErrorMessage(response)
+
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Gagal hapus ($code): $msg",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Gagal hapus (${e.localizedMessage})",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun parseErrorMessage(response: Response<*>): String {
+        return try {
+            val raw = response.errorBody()?.string()
+
+            if (raw.isNullOrEmpty()) {
+                response.message()
+            } else {
+                JSONObject(raw).optString(
+                    "message",
+                    response.message()
+                )
+            }
+        } catch (e: Exception) {
+            response.message()
         }
     }
 
@@ -86,7 +185,6 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-
                 val response = withContext(Dispatchers.IO) {
                     if (keyword.isNullOrEmpty()) {
                         ApiConfig.getApiService().getDaftarMahasiswa()
@@ -113,13 +211,11 @@ class MainActivity : AppCompatActivity() {
                             } else {
                                 "Tidak ditemukan untuk \"$keyword\""
                             }
-
                     } else {
                         binding.tvEmpty.visibility = View.GONE
                     }
 
                 } else {
-
                     Toast.makeText(
                         this@MainActivity,
                         "Gagal memuat (HTTP ${response.code()})",
@@ -132,19 +228,16 @@ class MainActivity : AppCompatActivity() {
                 }
 
             } catch (e: SocketTimeoutException) {
-
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Timeout — periksa IP & port server."
 
             } catch (e: IOException) {
-
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Gagal terhubung (${e.localizedMessage})"
 
             } catch (e: Exception) {
-
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Terjadi kesalahan (${e.localizedMessage})"
@@ -159,7 +252,6 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-
                 val response = withContext(Dispatchers.IO) {
                     ApiConfig.getApiService().getDetailMahasiswa(id)
                 }
@@ -169,7 +261,6 @@ class MainActivity : AppCompatActivity() {
                     val m = response.body()?.data
 
                     if (m != null) {
-
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle(m.nama)
                             .setMessage(
@@ -181,7 +272,6 @@ class MainActivity : AppCompatActivity() {
                             .show()
 
                     } else {
-
                         Toast.makeText(
                             this@MainActivity,
                             "Data tidak ditemukan",
@@ -190,7 +280,6 @@ class MainActivity : AppCompatActivity() {
                     }
 
                 } else {
-
                     Toast.makeText(
                         this@MainActivity,
                         "Detail gagal (HTTP ${response.code()})",
@@ -199,7 +288,6 @@ class MainActivity : AppCompatActivity() {
                 }
 
             } catch (e: Exception) {
-
                 Toast.makeText(
                     this@MainActivity,
                     "Gagal memuat detail (${e.localizedMessage})",

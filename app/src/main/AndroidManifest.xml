@@ -30,6 +30,11 @@
             android:exported="false"
             android:label="Tambah Mahasiswa"
             android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".EditMahasiswaActivity"
+            android:exported="false"
+            android:label="Tambah Mahasiswa"
+            android:parentActivityName=".MainActivity" />
     </application>
 
 </manifest>
